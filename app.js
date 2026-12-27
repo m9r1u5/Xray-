@@ -1,6 +1,6 @@
 import { Rig, apply } from "./rig.js";
 import { Renderer } from "./render.js";
-const VERSION = "1.1.0", REPO = "m9r1u5/Xray-";
+const VERSION = "1.1.1", REPO = "m9r1u5/Xray-";
 const $ = id => document.getElementById(id), native = !!window.Capacitor?.isNativePlatform?.();
 const Q = new URLSearchParams(location.search), TEST = Q.get("test");     // ?test=picture.jpg runs on a still picture instead of the camera
 
@@ -260,18 +260,25 @@ function hud(rv, dt) {
 function pxGuess() { const h = C.hands[0] || C.hands[1]; if (h) return Math.hypot(h[9][0] - h[0][0], h[9][1] - h[0][1], h[9][2] - h[0][2]) / .095; const f = C.face.lms; return Math.hypot((f[454].x - f[234].x) * R.vw, (f[454].y - f[234].y) * R.vh) / .14; }
 
 /* ---------- install and update ---------- */
-const msg = t => { $("menuMsg").innerHTML = t; }; let prompt = null; const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+const msg = t => { $($("intro").hidden ? "menuMsg" : "introMsg").innerHTML = t; }; let prompt = null; const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
 $("install").hidden = native || matchMedia("(display-mode: standalone)").matches;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); prompt = e; }); addEventListener("appinstalled", () => { $("install").hidden = true; msg("Installed. Open X-Ray from your home screen."); });
 $("install").onclick = async () => { if (prompt) { prompt.prompt(); await prompt.userChoice; prompt = null; } else msg(iOS ? "In Safari, tap the Share button, then <b>Add to Home Screen</b>." : "Open the browser menu and tap <b>Install app</b> or <b>Add to Home screen</b>."); };
 const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
-$("update").onclick = async () => {
+let updating = false;
+const update = async () => {
+  if (updating) return; updating = true; try { await runUpdate(); } finally { updating = false; }
+};
+$("update").onclick = $("updateIntro").onclick = update; $("updateTop").onclick = () => { sheet("menu"); update(); };
+const runUpdate = async () => {
   msg("Checking for a new version…");
   try {
     if (native) {
       const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { cache: "no-store" }); if (!r.ok) throw 0; const v = (await r.json()).tag_name.replace(/^v/, "");
       if (!/^[\d.]+$/.test(v) || !newer(v, VERSION)) return msg(`You have the latest version (${VERSION}).`);
-      msg(`Version ${v} is ready. <a href="https://github.com/${REPO}/releases/latest/download/X-Ray.apk" target="_blank" rel="noopener">Download it</a>, then open the file to install it over this one.`); return;
+const url = `https://github.com/${REPO}/releases/latest/download/X-Ray.apk`;
+      msg(`Downloading version ${v} in your browser. When it finishes, open X-Ray.apk and tap Update. If nothing happens, <a href="${url}" target="_blank" rel="noopener">download it here</a>.`);
+      setTimeout(() => { location.href = url; }, 400); return;
     }
     const reg = await navigator.serviceWorker?.getRegistration(); if (!reg) { location.reload(); return; } await reg.update(); const w = reg.installing || reg.waiting;
     if (!w) return msg(`You have the latest version (${VERSION}).`); msg("Downloading the new version…");

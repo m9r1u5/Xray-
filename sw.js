@@ -1,5 +1,5 @@
 /* Keeps the whole app on the phone. For an update: change V here, VERSION in app.js and version.json. */
-const V = "1.1.0", CACHE = "xray-" + V, BIG = "xray-big-1";       // raise the BIG number only when a model or anatomy file changes
+const V = "1.1.1", CACHE = "xray-" + V, BIG = "xray-big-1";       // raise the BIG number only when a model or anatomy file changes
 const SMALL = ["./", "index.html", "style.css", "app.js", "rig.js", "render.js", "manifest.json", "version.json", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 const LARGE = ["male.json", "male.bin", "female.json", "female.bin", "models/face_landmarker.task", "models/hand_landmarker.task", "models/pose_landmarker_full.task", "vendor/vision_bundle.mjs", "vendor/wasm/vision_wasm_internal.js", "vendor/wasm/vision_wasm_internal.wasm"];
 self.addEventListener("install", e => e.waitUntil((async () => {

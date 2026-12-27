@@ -34,6 +34,6 @@ X-ray camera and mirror for anatomy training. Point the back camera at a person 
 
 1. Change the version in `version.json`, `app.js` (`VERSION`) and `sw.js` (`V`). All three must match.
 2. Push to `main`. GitHub builds the APK and publishes it under Releases.
-3. On the phone, open the menu and tap **Update**.
+3. On the phone, tap **Update** (start screen or top of the camera screen).
 
 Credits and licences are in [CREDITS.md](CREDITS.md).
