@@ -63,7 +63,7 @@ export class Rig {
     const r = this.rest = { side: [] };
     r.S = mid(J.shoulderl, J.shoulderr); r.sw = len(sub(J.shoulderl, J.shoulderr));
     // the body tracker puts its hip points wider and a little higher than the centre of the hip joint
-    const hw = .098; r.H = mid(J.hipl, J.hipr); r.H = [0, r.H[1] + .03, r.S[2]]; r.hw = hw * 2;
+    const hw = J.hipw ? J.hipw / 2 : .098; r.H = mid(J.hipl, J.hipr); r.H = [0, r.H[1] + .03, r.S[2]]; r.hw = hw * 2;
     r.th = r.S[1] - r.H[1];
     ["l", "r"].forEach((s, i) => {
       const fr = [0, 0, 1], up = [0, 1, 0], o = {};

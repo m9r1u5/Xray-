@@ -37,6 +37,7 @@
 
 <section class="sheet" id="sheet-layers" hidden>
   <header><h2>Layers</h2><button class="done">Done</button></header>
+  <div class="seg sex" role="group" aria-label="Body"><button data-v="male">Male</button><button data-v="female">Female</button></div>
   <div class="chips" id="layerChips"></div>
   <label class="line"><span>Name labels</span><input type="checkbox" id="labels" class="sw"></label>
   <label class="line"><span>Body outline</span><input type="checkbox" id="outline" class="sw"></label>
@@ -71,11 +72,11 @@
   <header><h2>X-Ray <small id="ver"></small></h2><button class="done">Done</button></header>
   <div class="two"><button class="btn" id="install">Install</button><button class="btn" id="update">Update</button></div>
   <p id="menuMsg" role="status"></p>
-  <p><b>Training aid only.</b> The anatomy is a 3D model of one adult man, fitted to the person in the picture. It is not a real X-ray or scan of them, and it can't show injuries, illness or anything unusual. Don't use it to diagnose, treat, or place needles or tubes.</p>
+  <p><b>Training aid only.</b> The anatomy is a 3D model of a typical adult man or woman, fitted to the person in the picture. It is not a real X-ray or scan of them, and it can't show injuries, illness or anything unusual. Don't use it to diagnose, treat, or place needles or tubes.</p>
   <p>The camera picture is processed on this device. Nothing is recorded or sent anywhere.</p>
   <details><summary>Credits and licences</summary>
     <p>Inspired by, and the face alignment adapted from, <a href="https://github.com/Hashem-Al-Ghaili/xray-mirror" target="_blank" rel="noopener">X-Ray Mirror by Hashem Al-Ghaili</a> (MIT licence).</p>
-    <p>Anatomy: <a href="https://github.com/Z-Anatomy/Models-of-human-anatomy" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0), based on BodyParts3D © The Database Center for Life Science, with Brain for Blender by Anderson M. Winkler (CC BY-SA 3.0) and kidneys from the Human Reference Atlas (CC BY 4.0), via Svitylo 3D Anatomy Atlas. Simplified and rigged for this app; the adapted anatomy files are CC BY-SA 4.0.</p>
+    <p>Anatomy: <a href="https://github.com/Z-Anatomy/Models-of-human-anatomy" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0), based on BodyParts3D © The Database Center for Life Science, with Brain for Blender by Anderson M. Winkler (CC BY-SA 3.0) and kidneys from the Human Reference Atlas (CC BY 4.0), via Svitylo 3D Anatomy Atlas. Female body: real female pelvis, uterus, ovaries and tubes from the Human Reference Atlas (CC BY 4.0); body shape from Open Anatomy 3D (CC BY 4.0) and MakeHuman (CC0); the other parts are the male anatomy reshaped to female proportions. Simplified and rigged for this app; the adapted anatomy files are CC BY-SA 4.0.</p>
     <p>Tracking: Google MediaPipe (Apache 2.0). Full details are in CREDITS.md.</p>
   </details>
 </section>
@@ -84,6 +85,7 @@
   <img src="icons/icon-192.png" alt="" width="84" height="84">
   <h1>X-Ray</h1>
   <p>Point the camera at a person and see the bones, organs, muscles and vessels inside, following them as they move.</p>
+  <div class="seg sex" role="group" aria-label="Body"><button data-v="male">Male</button><button data-v="female">Female</button></div>
   <label id="agreeRow"><input type="checkbox" id="agree"><span>I understand this is a training aid. It shows a fitted 3D model, not a real X-ray, and must not be used for diagnosis or treatment.</span></label>
   <button class="big" id="goCam" disabled>X-ray camera</button>
   <button class="big alt" id="goMir" disabled>X-ray mirror</button>

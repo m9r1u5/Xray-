@@ -4,7 +4,9 @@ P=json.load(open('parts.json'));B=open('parts.bin','rb').read()
 for p in P:
     p['v']=np.frombuffer(B,'<f4',p['nv']*3,p['off']).reshape(-1,3).astype(float)
     p['i']=np.frombuffer(B,'<u4',p['ni'],p['off']+p['nv']*12).reshape(-1,3).copy()
-by={(p['l'],p['id']):p for p in P}
+def index(Q):
+    global by;by={(p['l'],p['id']):p for p in Q}
+index(P)
 bone=lambda n:by[('bones',n)]['v']
 ORD=['first','second','third','fourth','fifth']
 SEG={'pelvis':0,'chest':1,'head':2,'jaw':3}
@@ -19,28 +21,32 @@ NS=46
 def near(A,Bv,frac=.1):
     d,_=cKDTree(Bv).query(A);k=max(4,int(len(A)*frac));return A[np.argsort(d)[:k]].mean(0)
 def joint(A,Bv,f=.1):return (near(A,Bv,f)+near(Bv,A,f))/2
-J={}
-for s in 'lr':
-    b=lambda n:bone(n+'_'+s)
-    hum,sca,uln,rad=b('humerus'),b('scapula'),b('ulna'),b('radius')
-    top=hum[hum[:,1]>hum[:,1].max()-.035]; J['shoulder'+s]=near(hum,sca,.15)*.6+top.mean(0)*.4
-    J['elbow'+s]=joint(hum,np.vstack([uln,rad]),.12)
-    carp=np.vstack([b('scaphoid_bone'),b('lunate_bone')]);J['wrist'+s]=joint(rad,carp,.1)
-    fem,tib,tal,cal=b('femur'),b('tibia'),b('talus'),b('calcaneus')
-    J['hip'+s]=near(fem,bone('hip_bone_'+s),.12);J['knee'+s]=joint(fem,tib,.15);J['ankle'+s]=joint(tib,tal,.15)
-    J['heel'+s]=cal[np.argsort(cal[:,2])[:20]].mean(0)
-    J['toe'+s]=np.mean([b(f'distal_phalanx_of_{o}_finger_of_foot').mean(0) for o in ORD[:2]],0)
-    H=[J['wrist'+s]]
-    for f,o in enumerate(ORD):
-        mc=b(f'{o}_metacarpal_bone');pp=b(f'proximal_phalanx_of_{o}_finger_of_hand');dp=b(f'distal_phalanx_of_{o}_finger_of_hand')
-        if f==0:
-            c=joint(b('trapezium_bone'),mc,.12);j1=joint(mc,pp,.15);j2=joint(pp,dp,.15);chain=[c,j1,j2]
-        else:
-            mp=b(f'middle_phalanx_of_{o}_finger_of_hand');j1=joint(mc,pp,.15);j2=joint(pp,mp,.15);j3=joint(mp,dp,.15);chain=[j1,j2,j3]
-        d=dp.mean(0)-chain[-1];d/=np.linalg.norm(d);t=((dp-chain[-1])@d).max();chain.append(chain[-1]+d*(t-.002));H+=chain
-    J['hand'+s]=np.array(H)
-c7=bone('vertebra_c7').mean(0);c1=bone('atlas_c1').mean(0);J['c7']=c7;J['c1']=c1
-t12=bone('vertebra_t12').mean(0);l5=bone('vertebra_l5').mean(0)
+FHEAD=None
+def joints():
+    J={}
+    for s in 'lr':
+        b=lambda n:bone(n+'_'+s)
+        hum,sca,uln,rad=b('humerus'),b('scapula'),b('ulna'),b('radius')
+        top=hum[hum[:,1]>hum[:,1].max()-.035]; J['shoulder'+s]=near(hum,sca,.15)*.6+top.mean(0)*.4
+        J['elbow'+s]=joint(hum,np.vstack([uln,rad]),.12)
+        carp=np.vstack([b('scaphoid_bone'),b('lunate_bone')]);J['wrist'+s]=joint(rad,carp,.1)
+        fem,tib,tal,cal=b('femur'),b('tibia'),b('talus'),b('calcaneus')
+        J['hip'+s]=near(fem,bone('hip_bone_'+s),.12) if not FHEAD else FHEAD[s];J['knee'+s]=joint(fem,tib,.15);J['ankle'+s]=joint(tib,tal,.15)
+        J['heel'+s]=cal[np.argsort(cal[:,2])[:20]].mean(0)
+        J['toe'+s]=np.mean([b(f'distal_phalanx_of_{o}_finger_of_foot').mean(0) for o in ORD[:2]],0)
+        H=[J['wrist'+s]]
+        for f,o in enumerate(ORD):
+            mc=b(f'{o}_metacarpal_bone');pp=b(f'proximal_phalanx_of_{o}_finger_of_hand');dp=b(f'distal_phalanx_of_{o}_finger_of_hand')
+            if f==0:
+                c=joint(b('trapezium_bone'),mc,.12);j1=joint(mc,pp,.15);j2=joint(pp,dp,.15);chain=[c,j1,j2]
+            else:
+                mp=b(f'middle_phalanx_of_{o}_finger_of_hand');j1=joint(mc,pp,.15);j2=joint(pp,mp,.15);j3=joint(mp,dp,.15);chain=[j1,j2,j3]
+            d=dp.mean(0)-chain[-1];d/=np.linalg.norm(d);t=((dp-chain[-1])@d).max();chain.append(chain[-1]+d*(t-.002));H+=chain
+        J['hand'+s]=np.array(H)
+    c7=bone('vertebra_c7').mean(0);c1=bone('atlas_c1').mean(0);J['c7']=c7;J['c1']=c1
+    t12=bone('vertebra_t12').mean(0);l5=bone('vertebra_l5').mean(0)
+    return J,c7,c1,t12,l5
+J,c7,c1,t12,l5=joints()
 for k in ['shoulderl','shoulderr','elbowl','wristl','hipl','kneel','anklel','heell','toel','c7','c1']:print(k,J[k].round(3))
 print('hand',J['handl'].round(3)[[0,1,4,5,8,17,20]])
 # ---- rigid bone segments
@@ -145,7 +151,6 @@ inv=lambda p:((np.array(p)-t)@R)/sc
 fit=meta['fit'];jp=meta['jawPivot']
 # ---- normals + pack
 LAY=['skin','bones','organs','vessels','nerves','muscles','brain','eyes']
-allv=np.vstack([p['v'] for p in P]);mn=allv.min(0);sz=(allv.max(0)-mn).max()*1.0001
 def color(p):
     i,l,a=p['id'],p['l'],p['anc'];h=' '.join([i]+a)
     if l=='bones':return '#f2ead8' if 'teeth' in h or 'incisor' in h or 'molar' in h else '#cfe0e6' if 'cartilage' in h else '#eadfc6'
@@ -162,30 +167,42 @@ def color(p):
             if k in h:return c
         return '#d9a0c4'
     if l=='organs':
-        for k,c in(('atrium','#c8323c'),('ventricle','#d8404a'),('lung','#e79aa6'),('bronch','#9fd0dc'),('trachea','#9fd0dc'),('liver','#8f3a2c'),('gallbladder','#5a9a4a'),('stomach','#e2a27e'),('oesoph','#d99a86'),('colon','#c98a62'),('append','#c98a62'),('duoden','#e6ab8c'),('jejun','#e6ab8c'),('kidney','#9c3f38'),('renal','#9c3f38'),('ureter','#e0c070'),('bladder','#e0c070'),('spleen','#7c3a58'),('pancreas','#e8c27a'),('thyroid','#b5524c'),('suprarenal','#e0b050'),('tongue','#d8707a')):
+        for k,c in(('uterus','#d9788a'),('ovary','#f0d9b0'),('fallopian','#e6a0a8'),('prostate','#c98f6a'),('seminal','#d9c08a'),('atrium','#c8323c'),('ventricle','#d8404a'),('lung','#e79aa6'),('bronch','#9fd0dc'),('trachea','#9fd0dc'),('liver','#8f3a2c'),('gallbladder','#5a9a4a'),('stomach','#e2a27e'),('oesoph','#d99a86'),('colon','#c98a62'),('append','#c98a62'),('duoden','#e6ab8c'),('jejun','#e6ab8c'),('kidney','#9c3f38'),('renal','#9c3f38'),('ureter','#e0c070'),('bladder','#e0c070'),('spleen','#7c3a58'),('pancreas','#e8c27a'),('thyroid','#b5524c'),('suprarenal','#e0b050'),('tongue','#d8707a')):
             if k in i and not(k=='lung' and 'bronch' in i):return c
     return '#d9b8a0'
 def nice(p):
     n=(p['name'] or p['id']).strip();n=re.sub(r'\s+',' ',n);n=n.replace('finger of foot','toe').replace('of first finger of hand','of thumb').replace(' finger of hand',' finger').replace('(renal cortex)','')
     n={'Renal cortex':'Kidney','Occipital lobe':'Occipital lobe','Bucinator':'Buccinator','Jejunum':'Small intestine (jejunum and ileum)'}.get(n,n)
     return n[0].upper()+n[1:]
-vb=[];ib=[];st=[];rng={};base=0;ni=0
-for l in LAY:
-    s0=ni
-    for p in [p for p in P if p['l']==l]:
-        v,ix=p['v'],p['i'];n=np.zeros_like(v);f=np.cross(v[ix[:,1]]-v[ix[:,0]],v[ix[:,2]]-v[ix[:,0]])
-        for k in range(3):np.add.at(n,ix[:,k],f)
-        n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-12)
-        a,w=weights(p);rec=np.zeros(len(v),dtype=[('p','<u2',3),('s','<u2'),('g','u1',2),('w','u1'),('_','u1'),('n','i1',3),('_2','u1')])
-        rec['p']=np.round((v-mn)/sz*65535);rec['s']=len(st);rec['g']=a;rec['w']=np.round(w*255);rec['n']=np.round(n*127);vb.append(rec.tobytes());ib.append((ix+base).astype('<u4').tobytes())
-        c=(v.max(0)+v.min(0))/2;j=((v-v.mean(0))**2).sum(1);an=int(np.argmin(((v-v.mean(0))**2).sum(1)))
-        r=np.linalg.norm(v-v.mean(0),axis=1).max()
-        grp=next((x for x in p['anc'] if re.search('_lobe$|^cerebellum$|^brainstem$',x)),'') if l=='brain' else ''
-        st.append([nice(p),p['side'][:1] if p['side'] in('left','right') else (p['id'][-1] if re.search('_[lr]$',p['id']) else ''),LAY.index(l),color(p),[round(float(x),4) for x in v[an]],int(a[an][0]),int(a[an][1]),round(float(w[an]),3),round(float(r),4),grp])
-        base+=len(v);ni+=ix.size
-    rng[l]=[s0,ni-s0]
-V=b''.join(vb);I=b''.join(ib);open('../xray-/anatomy.bin','wb').write(V+I)
-js={'nv':base,'ni':ni,'min':mn.round(6).tolist(),'size':float(sz),'layers':LAY,'ranges':rng,'structures':st,'joints':{k:np.round(v,5).tolist() for k,v in J.items()},
- 'face':{'scale':sc,'R':R.tolist(),'t':t.tolist(),'fit':fit,'jawPivot':jp,'ear':[inv(fit['234']).tolist(),inv(fit['454']).tolist()],'nose':inv(fit['1']).tolist()}}
-json.dump(js,open('../xray-/anatomy.json','w'),separators=(',',':'),ensure_ascii=False)
-print(base,ni//3,len(V+I)/1e6,len(st),rng);print(js['face']['ear'],js['face']['nose'],mn,sz)
+def pack(P,out,J,sc,R,t,centres):
+    allv=np.vstack([p['v'] for p in P]);mn=allv.min(0);sz=(allv.max(0)-mn).max()*1.0001
+    inv=lambda p:((np.array(p)-t)@R)/sc
+    vb=[];ib=[];st=[];rng={};base=0;ni=0
+    for l in LAY:
+        s0=ni
+        for p in [p for p in P if p['l']==l]:
+            v,ix=p['v'],p['i'];n=np.zeros_like(v);f=np.cross(v[ix[:,1]]-v[ix[:,0]],v[ix[:,2]]-v[ix[:,0]])
+            for k in range(3):np.add.at(n,ix[:,k],f)
+            n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-12)
+            a,w=p['a'],p['w'];rec=np.zeros(len(v),dtype=[('p','<u2',3),('s','<u2'),('g','u1',2),('w','u1'),('_','u1'),('n','i1',3),('_2','u1')])
+            rec['p']=np.round((v-mn)/sz*65535);rec['s']=len(st);rec['g']=a;rec['w']=np.round(w*255);rec['n']=np.round(n*127);vb.append(rec.tobytes());ib.append((ix+base).astype('<u4').tobytes())
+            c=(v.max(0)+v.min(0))/2;j=((v-v.mean(0))**2).sum(1);an=int(np.argmin(((v-v.mean(0))**2).sum(1)))
+            r=np.linalg.norm(v-v.mean(0),axis=1).max()
+            grp=next((x for x in p['anc'] if re.search('_lobe$|^cerebellum$|^brainstem$',x)),'') if l=='brain' else ''
+            st.append([nice(p),p['side'][:1] if p['side'] in('left','right') else (p['id'][-1] if re.search('_[lr]$',p['id']) else ''),LAY.index(l),color(p),[round(float(x),4) for x in v[an]],int(a[an][0]),int(a[an][1]),round(float(w[an]),3),round(float(r),4),grp])
+            base+=len(v);ni+=ix.size
+        rng[l]=[s0,ni-s0]
+    V=b''.join(vb);I=b''.join(ib);open('../xray-/'+out+'.bin','wb').write(V+I)
+    js={'nv':base,'ni':ni,'min':mn.round(6).tolist(),'size':float(sz),'layers':LAY,'ranges':rng,'structures':st,'centres':centres,'joints':{k:np.round(v,5).tolist() for k,v in J.items()},
+     'face':{'scale':sc,'R':R.tolist(),'t':t.tolist(),'fit':fit,'jawPivot':jp,'ear':[inv(fit['234']).tolist(),inv(fit['454']).tolist()],'nose':inv(fit['1']).tolist()}}
+    json.dump(js,open('../xray-/'+out+'.json','w'),separators=(',',':'),ensure_ascii=False)
+    print(base,ni//3,len(V+I)/1e6,len(st),rng);print(js['face']['ear'],js['face']['nose'],mn,sz)
+CEN={'head':[0,1.6,.05],'neck':[0,1.49,.03],'chest':[0,1.27,.03],'belly':[0,1.05,.04],'back':[0,1.2,0],'pelvis':[0,.92,.02]}
+for p in P:p['a'],p['w']=weights(p)
+# keep the body outline neutral at the groin
+_s=next(p for p in P if p['l']=='skin');_v=_s['v'].copy();_i=_s['i'];_e=np.vstack([_i[:,[0,1]],_i[:,[1,2]],_i[:,[2,0]]]);_e=np.unique(np.vstack([_e,_e[:,::-1]]),axis=0);_d=np.bincount(_e[:,0],minlength=len(_v))[:,None]
+_m=(np.abs(_v[:,0])<.055)&(_v[:,1]>.70)&(_v[:,1]<.86)&(_v[:,2]>.03)
+for _ in range(400):
+    _l=np.zeros_like(_v);np.add.at(_l,_e[:,0],_v[_e[:,1]]);_v[_m]+=((_l/np.maximum(_d,1)-_v)*.6)[_m]
+_s['v']=_v;_s['a'],_s['w']=weights(_s)
+if __name__=='__main__':pack(P,'male',J,sc,R,t,CEN)

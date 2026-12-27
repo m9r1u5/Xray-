@@ -1,11 +1,11 @@
 import { Rig, apply } from "./rig.js";
 import { Renderer } from "./render.js";
-const VERSION = "1.0.0", REPO = "m9r1u5/Xray-";
+const VERSION = "1.1.0", REPO = "m9r1u5/Xray-";
 const $ = id => document.getElementById(id), native = !!window.Capacitor?.isNativePlatform?.();
 const Q = new URLSearchParams(location.search), TEST = Q.get("test");     // ?test=picture.jpg runs on a still picture instead of the camera
 
 /* ---------- settings ---------- */
-const DEF = { bones: true, organs: false, vessels: false, nerves: false, muscles: false, brain: true, outline: true, labels: true,
+const DEF = { sex: "male", bones: true, organs: false, vessels: false, nerves: false, muscles: false, brain: true, outline: true, labels: true,
   look: "glow", view: "whole", lens: .28, strength: .86, bright: 1, size: 1, width: 1, y: 0, agree: false };
 const S = { ...DEF, sel: -1 };
 try { const o = JSON.parse(localStorage.getItem("xray") || "{}"); for (const k in DEF) if (typeof o[k] === typeof DEF[k]) S[k] = o[k]; } catch {}
@@ -17,6 +17,7 @@ const video = $("video"), LAYERS = [["bones", "Bones", "#bfe3ff"], ["organs", "O
 for (const [k, n, c] of LAYERS) { const b = document.createElement("button"); b.innerHTML = `<i style="background:${c}"></i>${n}`; b.dataset.k = k; b.onclick = () => { S[k] = !S[k]; if (S.sel >= 0 && A.layers[A.structures[S.sel][2]] === k) select(-1); save(); sync(); }; $("layerChips").append(b); }
 for (const k of ["labels", "outline"]) $(k).onchange = e => { S[k] = e.target.checked; save(); };
 for (const k of ["lens", "strength", "bright", "size", "width", "y"]) $(k).oninput = e => { S[k] = +e.target.value; save(); };
+for (const g of document.querySelectorAll(".sex")) for (const b of g.children) b.onclick = () => setSex(b.dataset.v);
 for (const k of ["look", "view"]) for (const b of $(k).children) b.onclick = () => { S[k] = b.dataset.v; save(); sync(); };
 $("fitReset").onclick = () => { S.size = S.width = 1; S.y = 0; save(); sync(); };
 function sync() {
@@ -24,6 +25,7 @@ function sync() {
   for (const k of ["labels", "outline"]) $(k).checked = S[k];
   for (const k of ["lens", "strength", "bright", "size", "width", "y"]) $(k).value = S[k];
   for (const k of ["look", "view"]) for (const b of $(k).children) b.classList.toggle("on", b.dataset.v === S[k]);
+  for (const b of document.querySelectorAll(".sex button")) { b.classList.toggle("on", b.dataset.v === S.sex); b.setAttribute("aria-pressed", b.dataset.v === S.sex); }
   $("lensRow").hidden = S.view !== "lens";
   $("flipText").textContent = facing === "user" ? "Camera" : "Mirror"; $("freezeText").textContent = frozen ? "Go live" : "Freeze"; $("freeze").classList.toggle("on", frozen);
   if (manual) { for (const b of $("partChips").children) b.classList.toggle("on", b.dataset.k === manual.part); for (const b of $("sideSeg").children) b.classList.toggle("on", b.dataset.v === manual.side); $("sideSeg").hidden = !PARTS[manual.part][2]; $("partName").textContent = PARTS[manual.part][0]; }
@@ -66,10 +68,18 @@ async function grab(url, onp) {
   const o = new Uint8Array(n); let k = 0; for (const p of parts) { o.set(p, k); k += p.length; } return o.buffer;
 }
 let loaded = null, testImg;
+/* ---------- male or female body ---------- */
+const bodies = {};
+function getBody(k, prog = () => {}) { return bodies[k] ||= Promise.all([fetch(k + ".json").then(r => { if (!r.ok) throw new Error(k + ".json is missing"); return r.json(); }), grab(k + ".bin", prog)]).catch(e => { delete bodies[k]; throw e; }); }
+async function useBody() { const k = S.sex, [a, b] = await getBody(k); if (k !== S.sex) return; if (S.sel >= 0) select(-1); A = a; R.setBody(a, b); const old = rig; rig = new Rig(a); if (old) { rig.vis.set(old.vis); if (!manual && C) rig.update({ pose: C.pose, face: C.face, hands: C.hands, vw: R.vw, vh: R.vh }, S, 1); } buildLabels(); dirty = true; }
+async function setSex(k) {
+  if (k === S.sex) return; const was = S.sex; S.sex = k; save(); sync(); if (!R) return;
+  try { await useBody(); } catch { S.sex = was; save(); sync(); status("The " + k + " body could not load. Connect to the internet once, then try again."); }
+}
 function load() { return loaded ||= (async () => {
   let got = 0; const prog = n => { got += n; $("loadBar").style.width = Math.min(100, got / 28.8e6 * 100) + "%"; };
-  const [aj, ab, fm, hm, pm, vis] = await Promise.all([fetch("anatomy.json").then(r => r.json()), grab("anatomy.bin", prog), grab("models/face_landmarker.task", prog), grab("models/hand_landmarker.task", prog), grab("models/pose_landmarker_full.task", prog), import("./vendor/vision_bundle.mjs")]);
-  A = aj; R = new Renderer($("gl"), A, ab); rig = new Rig(A); buildLabels(); buildParts();
+  const [, fm, hm, pm, vis] = await Promise.all([getBody(S.sex, prog), grab("models/face_landmarker.task", prog), grab("models/hand_landmarker.task", prog), grab("models/pose_landmarker_full.task", prog), import("./vendor/vision_bundle.mjs")]);
+  R = new Renderer($("gl")); buildParts(); await useBody();
   $("introMsg").textContent = "Starting body tracking…";
   const files = { wasmLoaderPath: new URL("vendor/wasm/vision_wasm_internal.js", location.href).href, wasmBinaryPath: new URL("vendor/wasm/vision_wasm_internal.wasm", location.href).href };
   const mk = async (T, buf, o) => { const go = d => T.createFromOptions(files, { baseOptions: { modelAssetBuffer: new Uint8Array(buf.slice(0)), delegate: d }, runningMode: "VIDEO", ...o }); if (Q.has("cpu")) return go("CPU"); try { return await go("GPU"); } catch { return go("CPU"); } };
@@ -156,8 +166,8 @@ function paint(dt) { const rv = reveal(); R.draw(S, rig, region(), rv); hud(rv, 
 /* ---------- close-up: line one part up by hand ---------- */
 let PARTS = {}; const HIDE = { chest: ["arm"], belly: ["arm"], back: ["arm"], pelvis: ["arm"], thigh: ["arm"], knee: ["arm"], shin: ["arm"], foot: ["arm"], elbow: ["trunk", "leg"], hand: ["trunk", "leg"], shoulder: ["leg"] };
 function buildParts() {
-  const J = A.joints, m = (a, b, t = .5) => a.map((v, i) => v + (b[i] - v) * t);
-  PARTS = { head: ["Head", () => [0, 1.6, .05], 0, .17], neck: ["Neck", () => [0, 1.49, .03], 0, .13], chest: ["Chest", () => [0, 1.27, .03], 0, .25], belly: ["Belly", () => [0, 1.05, .04], 0, .22], back: ["Back", () => [0, 1.2, 0], 0, .32, 180], pelvis: ["Hips", () => [0, .92, .02], 0, .22],
+  const J = new Proxy({}, { get: (_, k) => A.joints[k] }), m = (a, b, t = .5) => a.map((v, i) => v + (b[i] - v) * t);
+  PARTS = { head: ["Head", () => A.centres.head, 0, .17], neck: ["Neck", () => A.centres.neck, 0, .13], chest: ["Chest", () => A.centres.chest, 0, .25], belly: ["Belly", () => A.centres.belly, 0, .22], back: ["Back", () => A.centres.back, 0, .32, 180], pelvis: ["Hips", () => A.centres.pelvis, 0, .22],
     shoulder: ["Shoulder", s => J["shoulder" + s], 1, .15], elbow: ["Elbow", s => J["elbow" + s], 1, .14], hand: ["Hand", s => m(J["hand" + s][0], J["hand" + s][9]), 1, .15], thigh: ["Thigh", s => m(J["hip" + s], J["knee" + s]), 1, .26], knee: ["Knee", s => J["knee" + s], 1, .16], shin: ["Lower leg", s => m(J["knee" + s], J["ankle" + s]), 1, .25], foot: ["Foot", s => m(J["heel" + s], J["toe" + s], .45), 1, .16] };
   for (const k in PARTS) { const b = document.createElement("button"); b.textContent = PARTS[k][0]; b.dataset.k = k; b.onclick = () => startManual(k, manual?.side); $("partChips").append(b); }
   for (const b of $("sideSeg").children) b.onclick = () => startManual(manual.part, b.dataset.v);
@@ -196,6 +206,7 @@ $("foundX").onclick = () => select(-1);
 const LOBE = { frontal_lobe: "Frontal lobe", parietal_lobe: "Parietal lobe", temporal_lobe: "Temporal lobe", occipital_lobe: "Occipital lobe", limbic_lobe: "Limbic lobe", cerebellum: "Cerebellum", brainstem: "Brainstem" }, LCOL = { bones: "#d9f0ff", organs: "#ffc9bd", vessels: "#ffb0a8", nerves: "#ffe99a", muscles: "#ffb9b0", brain: "#ffc8da", eyes: "#fff3c4" };
 let LAB = [];
 function buildLabels() {
+  LAB = [];
   const groups = {};
   A.structures.forEach((s, i) => {
     const l = A.layers[s[2]]; if (l === "skin") return; let pr = 1, name = s[0];
@@ -206,7 +217,7 @@ function buildLabels() {
       if (/cartilage|cartilages/i.test(name) && !/thyroid/i.test(name)) return; if (/concha|vomer|palatine|lacrimal|ethmoid|sesamoid/i.test(name)) return;
       if (/ rib$/i.test(name)) pr = /first|seventh|twelfth/i.test(name) ? .5 : .1; if (/vertebra /i.test(name)) pr = /C7|T6|L3/i.test(name) ? 1.6 : .35; if (/clavicle|sternum|patella|mandible|scapula|zygomatic|nasal bone/i.test(name)) pr = 1.5;
     }
-    if (l === "organs") { if (/segmental|lobar|intermediate|duct|pelvis/i.test(name)) return; pr = /atrium|ventricle/i.test(name) ? 1.7 : 1.5; if (/gland/i.test(name)) pr = 1; }
+    if (l === "organs") { if (/segmental|lobar|intermediate|duct|pelvis/i.test(name)) return; pr = /atrium|ventricle/i.test(name) ? 1.7 : /ovary|uterus|uterine|prostate|seminal/i.test(name) ? 2.4 : 1.5; if (/gland/i.test(name)) pr = 1; }
     if (l === "vessels") { if (/branch|tributar|segmental|lobar/i.test(name)) return; pr = /aorta|carotid|femoral|brachial|vena cava|jugular|popliteal|radial|subclavian/i.test(name) ? 1.1 : .45; }
     if (l === "nerves") pr = /sciatic|median|ulnar|radial|femoral|spinal cord|tibial/i.test(name) ? 1.1 : .4; if (l === "muscles") pr = .8;
     LAB.push({ name, l, s, r: s[8] * pr, st: {} });

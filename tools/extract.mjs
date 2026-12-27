@@ -9,6 +9,7 @@ function classify(s){
   if(s.system==='skeletal')return has(/ossicles|incus|malleus|stapes|cells_of|sinus_of|nasal_cartilages|corniculate|arytenoid/)?null:'bones';
   if(s.system==='lymphoid')return id==='spleen'?'organs':null;
   if(s.system==='visceral'){
+    if(/^prostate$|^seminal_gland_[lr]$/.test(id))return 'organs';
     if(has(/genital|penis|segment_of_liver|mucosa|omentum|taeni|mesocolon|appendix$|peritone|pleura|parathyroid|pineal|hypophysis|pharynx|gingiva|palate|duct|urethra|papillae|pyramids|columns|hilum|capsule|calices|epiglottis/)&&id!=='vermiform_appendix')return null;
     return 'organs';}
   if(s.system==='cardiovascular'){

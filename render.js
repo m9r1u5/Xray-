@@ -45,29 +45,35 @@ precision highp float; in vec2 u; out vec4 o; uniform sampler2D uTex; uniform ve
 void main(){ vec2 t=u*uMap.xy+.5; vec3 c=texture(uTex,vec2(t.x,1.-t.y)).rgb; float g=dot(c,vec3(.3,.59,.11)); o=vec4(mix(c,vec3(g*.5)*vec3(.82,.95,1.1),uFilm),1.); }`;
 
 export class Renderer {
-  constructor(canvas, A, bin) {
+  constructor(canvas) {
     const gl = this.gl = canvas.getContext("webgl2", { alpha: false, antialias: true, stencil: true, depth: true, powerPreference: "high-performance", preserveDrawingBuffer: false });
     if (!gl) throw new Error("this phone's browser has no WebGL 2");
-    this.c = canvas; this.A = A;
+    this.c = canvas;
     this.p = this.program(VS, FS); this.pv = this.program(VV, FV);
-    const vao = this.vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(bin, 0, A.nv * 16), gl.STATIC_DRAW);
+    this.empty = gl.createVertexArray();
+    const tex = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; };
+    this.segTex = tex(); this.seg = new Float32Array(NSEG * 28); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 7, NSEG, 0, gl.RGBA, gl.FLOAT, null);
+    this.stTex = tex();
+    this.vidTex = tex(); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([8, 11, 16, 255]));
+    this.vw = 1280; this.vh = 720; this.mirror = false; this.resize();
+  }
+  /* swap in a body (male or female) */
+  setBody(A, bin) {
+    const gl = this.gl; this.A = A;
+    const vao = this.vao = this.vao || gl.createVertexArray(); gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vb ||= gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(bin, 0, A.nv * 16), gl.STATIC_DRAW);
     for (let i = 0; i < 5; i++) gl.enableVertexAttribArray(i);
     gl.vertexAttribPointer(0, 3, gl.UNSIGNED_SHORT, true, 16, 0); gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, 16, 6);
     gl.vertexAttribIPointer(2, 2, gl.UNSIGNED_BYTE, 16, 8); gl.vertexAttribPointer(3, 1, gl.UNSIGNED_BYTE, true, 16, 10); gl.vertexAttribPointer(4, 3, gl.BYTE, true, 16, 12);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(bin, A.nv * 16), gl.STATIC_DRAW);
-    gl.bindVertexArray(null); this.empty = gl.createVertexArray();
-    const tex = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; };
-    this.segTex = tex(); this.seg = new Float32Array(NSEG * 28); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 7, NSEG, 0, gl.RGBA, gl.FLOAT, null);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.eb ||= gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(bin, A.nv * 16), gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
     const n = A.structures.length, col = new Uint8Array(n * 4);
     A.structures.forEach((s, i) => { const v = parseInt(s[3].slice(1), 16), l = A.layers[s[2]], hd = s[5] === 2 || s[5] === 3;
       // the skull has many surfaces behind each other, so each one glows less
       const glow = l === "bones" ? (/sphenoid|ethmoid|occipital|temporal|palatine|vomer|concha/i.test(s[0]) ? .26 : hd ? .42 : /vertebra|sacrum/i.test(s[0]) ? .7 : 1) : l === "vessels" && /lung|pulmon|segment|lobar/i.test(s[0]) ? .3 : l === "vessels" && hd ? .5 : l === "muscles" && hd ? .6 : 1;
       col.set([v >> 16, v >> 8 & 255, v & 255, Math.round(glow * 255)], i * 4); });
-    this.stTex = tex(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, col);
-    this.vidTex = tex(); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([8, 11, 16, 255]));
-    this.vw = 1280; this.vh = 720; this.mirror = false; this.resize();
+    gl.bindTexture(gl.TEXTURE_2D, this.stTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, col);
   }
   program(v, f) {
     const gl = this.gl, p = gl.createProgram();

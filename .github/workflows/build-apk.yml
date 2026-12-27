@@ -39,7 +39,7 @@ jobs:
       - name: Copy the web app into www
         run: |
           mkdir -p www
-          cp -r index.html style.css app.js rig.js render.js manifest.json version.json anatomy.json anatomy.bin icons models vendor www/
+          cp -r index.html style.css app.js rig.js render.js manifest.json version.json male.json male.bin female.json female.bin icons models vendor www/
 
       - name: Create the Android project
         run: |
