@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>X-Ray</title>
+<meta name="description" content="X-ray camera and mirror for anatomy training. Works offline.">
+<meta name="theme-color" content="#070b12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="X-Ray">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<video id="video" playsinline muted autoplay></video>
+<canvas id="gl"></canvas>
+<canvas id="hud"></canvas>
+
+<div id="top" hidden>
+  <div id="status" role="status"></div>
+  <button id="menuBtn" class="round" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+</div>
+
+<div id="found" hidden><b id="foundName"></b><span id="foundInfo"></span><button id="foundX" aria-label="Clear selection">Clear</button></div>
+
+<nav id="bar" hidden>
+  <button data-sheet="layers"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>Layers</button>
+  <button data-sheet="look"><svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></svg>Look</button>
+  <button id="flip" class="main"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5"/></svg><span id="flipText">Mirror</span></button>
+  <button id="freeze"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg><span id="freezeText">Freeze</span></button>
+  <button data-sheet="close"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>Close-up</button>
+</nav>
+
+<section class="sheet" id="sheet-layers" hidden>
+  <header><h2>Layers</h2><button class="done">Done</button></header>
+  <div class="chips" id="layerChips"></div>
+  <label class="line"><span>Name labels</span><input type="checkbox" id="labels" class="sw"></label>
+  <label class="line"><span>Body outline</span><input type="checkbox" id="outline" class="sw"></label>
+</section>
+
+<section class="sheet" id="sheet-look" hidden>
+  <header><h2>Look</h2><button class="done">Done</button></header>
+  <div class="seg" id="look"><button data-v="glow">Glow</button><button data-v="film">X-ray film</button><button data-v="solid">Solid 3D</button></div>
+  <h3>Where the X-ray shows</h3>
+  <div class="seg" id="view"><button data-v="whole">Everywhere</button><button data-v="lens">Window</button><button data-v="half">Half</button></div>
+  <label class="line" id="lensRow"><span>Window size</span><input type="range" id="lens" min=".1" max=".6" step=".01"></label>
+  <label class="line"><span>Hide the skin</span><input type="range" id="strength" min="0" max="1" step=".01"></label>
+  <label class="line"><span>Brightness</span><input type="range" id="bright" min=".4" max="2" step=".01"></label>
+  <h3>Fit to this person</h3>
+  <label class="line"><span>Size</span><input type="range" id="size" min=".8" max="1.25" step=".005"></label>
+  <label class="line"><span>Width</span><input type="range" id="width" min=".75" max="1.35" step=".005"></label>
+  <label class="line"><span>Up or down</span><input type="range" id="y" min="-5" max="5" step=".1"></label>
+  <button class="link" id="fitReset">Reset fit</button>
+</section>
+
+<section class="sheet" id="sheet-close" hidden>
+  <header><h2>Close-up</h2><button class="done">Done</button></header>
+  <p>For a knee, elbow or foot on its own, where the camera can't tell what it is looking at. Pick the part, then line it up: one finger moves it, two fingers resize and tilt it.</p>
+  <div class="chips" id="partChips"></div>
+  <div class="seg" id="sideSeg"><button data-v="l">Their left</button><button data-v="r">Their right</button></div>
+  <button class="link" id="autoBtn">Back to automatic tracking</button>
+</section>
+
+<div id="turnBar" hidden><span id="partName"></span><input type="range" id="turn" min="-180" max="180" step="1" aria-label="Turn the body part"><button id="autoBtn2">Auto</button></div>
+
+<section class="sheet" id="sheet-menu" hidden>
+  <header><h2>X-Ray <small id="ver"></small></h2><button class="done">Done</button></header>
+  <div class="two"><button class="btn" id="install">Install</button><button class="btn" id="update">Update</button></div>
+  <p id="menuMsg" role="status"></p>
+  <p><b>Training aid only.</b> The anatomy is a 3D model of one adult man, fitted to the person in the picture. It is not a real X-ray or scan of them, and it can't show injuries, illness or anything unusual. Don't use it to diagnose, treat, or place needles or tubes.</p>
+  <p>The camera picture is processed on this device. Nothing is recorded or sent anywhere.</p>
+  <details><summary>Credits and licences</summary>
+    <p>Inspired by, and the face alignment adapted from, <a href="https://github.com/Hashem-Al-Ghaili/xray-mirror" target="_blank" rel="noopener">X-Ray Mirror by Hashem Al-Ghaili</a> (MIT licence).</p>
+    <p>Anatomy: <a href="https://github.com/Z-Anatomy/Models-of-human-anatomy" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0), based on BodyParts3D © The Database Center for Life Science, with Brain for Blender by Anderson M. Winkler (CC BY-SA 3.0) and kidneys from the Human Reference Atlas (CC BY 4.0), via Svitylo 3D Anatomy Atlas. Simplified and rigged for this app; the adapted anatomy files are CC BY-SA 4.0.</p>
+    <p>Tracking: Google MediaPipe (Apache 2.0). Full details are in CREDITS.md.</p>
+  </details>
+</section>
+
+<main id="intro">
+  <img src="icons/icon-192.png" alt="" width="84" height="84">
+  <h1>X-Ray</h1>
+  <p>Point the camera at a person and see the bones, organs, muscles and vessels inside, following them as they move.</p>
+  <label id="agreeRow"><input type="checkbox" id="agree"><span>I understand this is a training aid. It shows a fitted 3D model, not a real X-ray, and must not be used for diagnosis or treatment.</span></label>
+  <button class="big" id="goCam" disabled>X-ray camera</button>
+  <button class="big alt" id="goMir" disabled>X-ray mirror</button>
+  <div id="load" hidden><i id="loadBar"></i></div>
+  <p id="introMsg" role="status"></p>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

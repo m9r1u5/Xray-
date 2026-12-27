@@ -1,0 +1,89 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:        # "Run workflow" button in the Actions tab
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'tools/**']
+
+permissions:
+  contents: write           # lets the build publish the APK as a Release
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Read version
+        run: |
+          V=$(node -p "require('./version.json').version")
+          grep -q "VERSION = \"$V\"" app.js && grep -q "V = \"$V\"" sw.js || { echo "version.json, app.js and sw.js must have the same version"; exit 1; }
+          echo "APP_VERSION=$V" >> $GITHUB_ENV
+
+      - name: Check the tracking models against Google's originals
+        run: |
+          B=https://storage.googleapis.com/mediapipe-models
+          check() { if curl -sfL --retry 3 -o /tmp/m "$2"; then cmp /tmp/m "models/$1" && echo "$1 matches Google's file"; else echo "::warning::could not download $1 to compare"; fi; }
+          check face_landmarker.task $B/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+          check hand_landmarker.task $B/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+          check pose_landmarker_full.task $B/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
+
+      - name: Copy the web app into www
+        run: |
+          mkdir -p www
+          cp -r index.html style.css app.js rig.js render.js manifest.json version.json anatomy.json anatomy.bin icons models vendor www/
+
+      - name: Create the Android project
+        run: |
+          npm init -y > /dev/null
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "X-Ray" com.m9r1u5.xray --web-dir=www
+          npx cap add android
+
+      - name: Camera permission, version, icon and signing key
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n\n    <application#' $M
+          grep -q 'android.permission.CAMERA' $M
+          G=android/app/build.gradle
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"$APP_VERSION\"/" $G
+          grep -q "versionName \"$APP_VERSION\"" $G
+          RES=android/app/src/main/res
+          rm -rf $RES/mipmap-anydpi-v26
+          for d in $RES/mipmap-*; do for n in ic_launcher ic_launcher_round ic_launcher_foreground; do cp icons/icon-192.png $d/$n.png; done; done
+          # keep the screen on while the app is open
+          A=android/app/src/main/java/com/m9r1u5/xray/MainActivity.java
+          printf 'package com.m9r1u5.xray;\n\nimport android.os.Bundle;\nimport android.view.WindowManager;\nimport com.getcapacitor.BridgeActivity;\n\npublic class MainActivity extends BridgeActivity {\n  @Override public void onCreate(Bundle b) {\n    super.onCreate(b);\n    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);\n  }\n}\n' > $A
+          # same key every time, so a new version installs over the old one
+          mkdir -p ~/.android && cp signing/debug.keystore ~/.android/debug.keystore
+          npx cap sync android
+
+      - name: Build the APK
+        working-directory: android
+        run: |
+          echo "sdk.dir=${ANDROID_HOME:-/usr/local/lib/android/sdk}" > local.properties
+          chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../X-Ray.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: X-Ray-APK
+          path: X-Ray.apk
+          retention-days: 30
+
+      - name: Publish the APK as a release (direct download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: X-Ray ${{ env.APP_VERSION }}
+          body: Tap X-Ray.apk below to download, then open it to install.
+          make_latest: true
+          files: X-Ray.apk
